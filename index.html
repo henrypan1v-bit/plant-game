@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>植物养成游戏</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: sans-serif;
+            background: #e8f5e9;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 400px; margin: 0 auto; }
+        h1 { color: #2e7d32; text-align: center; margin-bottom: 20px; }
+        .section { background: white; border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+        .section h2 { color: #1b5e20; font-size: 18px; margin-bottom: 12px; }
+        
+        .plant-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .plant-item {
+            background: #f1f8e9;
+            padding: 16px;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+        .plant-item:hover { border-color: #4caf50; }
+        .plant-item.selected { border-color: #2e7d32; background: #c8e6c9; }
+        .plant-icon { font-size: 32px; }
+        .plant-name { font-size: 14px; color: #1b5e20; margin-top: 4px; }
+        
+        .env-grid { display: grid; gap: 10px; }
+        .env-item {
+            background: #e3f2fd;
+            padding: 12px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+        .env-item:hover { border-color: #1565c0; }
+        .env-item.selected { border-color: #0d47a1; background: #bbdefb; }
+        
+        button {
+            width: 100%;
+            padding: 14px;
+            background: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            margin-top: 12px;
+        }
+        button:hover { background: #388e3c; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        
+        .my-plant {
+            background: #f1f8e9;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .my-plant-icon { font-size: 40px; }
+        .my-plant-info { flex: 1; }
+        .my-plant-name { font-weight: bold; color: #1b5e20; }
+        .my-plant-status { font-size: 12px; color: #666; }
+        .health-bar {
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            margin-top: 4px;
+        }
+        .health-fill {
+            height: 100%;
+            background: #4caf50;
+            border-radius: 3px;
+        }
+        
+        .actions { display: flex; gap: 10px; margin-top: 10px; }
+        .actions button { flex: 1; margin: 0; }
+        .btn-water { background: #2196f3; }
+        .btn-water:hover { background: #1976d2; }
+        .btn-remove { background: #f44336; }
+        .btn-remove:hover { background: #d32f2f; }
+        
+        .hidden { display: none; }
+        .empty { text-align: center; color: #81c784; padding: 40px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌱 小园丁</h1>
+        
+        <!-- 我的花园 -->
+        <div class="section">
+            <h2>我的花园</h2>
+            <div id="myGarden"></div>
+        </div>
+        
+        <!-- 播种区 -->
+        <div class="section">
+            <h2>播种</h2>
+            <div class="plant-grid" id="plantList"></div>
+            <div class="env-grid" id="envList"></div>
+            <button id="plantBtn" disabled>播种</button>
+        </div>
+    </div>
+
+    <script>
+        // 植物数据
+        var PLANTS = {
+            mint: { name: '薄荷', icon: '🌿', days: 30 },
+            sunflower: { name: '向日葵', icon: '🌻', days: 60 },
+            cactus: { name: '仙人掌', icon: '🌵', days: 90 },
+            rose: { name: '玫瑰', icon: '🌹', days: 45 },
+            wheat: { name: '小麦', icon: '🌾', days: 40 }
+        };
+        
+        var ENVS = {
+            outdoor: '济南室外',
+            greenhouse: '温室',
+            indoor: '室内供暖'
+        };
+        
+        var selectedPlant = null;
+        var selectedEnv = null;
+        var myPlants = [];
+        
+        // 加载数据
+        function load() {
+            var saved = localStorage.getItem('myPlants');
+            if (saved) {
+                myPlants = JSON.parse(saved);
+            }
+        }
+        
+        // 保存数据
+        function save() {
+            localStorage.setItem('myPlants', JSON.stringify(myPlants));
+        }
+        
+        // 渲染植物选择
+        function renderPlantList() {
+            var html = '';
+            for (var id in PLANTS) {
+                var p = PLANTS[id];
+                html += '<div class="plant-item" data-id="' + id + '" onclick="selectPlant(\'' + id + '\')">';
+                html += '<div class="plant-icon">' + p.icon + '</div>';
+                html += '<div class="plant-name">' + p.name + '</div>';
+                html += '</div>';
+            }
+            document.getElementById('plantList').innerHTML = html;
+        }
+        
+        // 渲染环境选择
+        function renderEnvList() {
+            var html = '';
+            for (var id in ENVS) {
+                html += '<div class="env-item" data-id="' + id + '" onclick="selectEnv(\'' + id + '\')">';
+                html += ENVS[id];
+                html += '</div>';
+            }
+            document.getElementById('envList').innerHTML = html;
+        }
+        
+        // 选择植物
+        function selectPlant(id) {
+            selectedPlant = id;
+            var items = document.querySelectorAll('.plant-item');
+            items.forEach(function(item) {
+                if (item.dataset.id === id) {
+                    item.classList.add('selected');
+                } else {
+                    item.classList.remove('selected');
+                }
+            });
+            checkButton();
+        }
+        
+        // 选择环境
+        function selectEnv(id) {
+            selectedEnv = id;
+            var items = document.querySelectorAll('.env-item');
+            items.forEach(function(item) {
+                if (item.dataset.id === id) {
+                    item.classList.add('selected');
+                } else {
+                    item.classList.remove('selected');
+                }
+            });
+            checkButton();
+        }
+        
+        // 检查按钮
+        function checkButton() {
+            var btn = document.getElementById('plantBtn');
+            btn.disabled = !(selectedPlant && selectedEnv);
+        }
+        
+        // 播种
+        function plant() {
+            if (!selectedPlant || !selectedEnv) return;
+            
+            myPlants.push({
+                id: Date.now(),
+                plantId: selectedPlant,
+                env: selectedEnv,
+                day: 0,
+                health: 100,
+                plantedAt: new Date().toISOString()
+            });
+            
+            save();
+            renderGarden();
+            
+            // 重置选择
+            selectedPlant = null;
+            selectedEnv = null;
+            document.querySelectorAll('.plant-item').forEach(function(item) {
+                item.classList.remove('selected');
+            });
+            document.querySelectorAll('.env-item').forEach(function(item) {
+                item.classList.remove('selected');
+            });
+            checkButton();
+        }
+        
+        // 浇水
+        function water(id) {
+            var plant = myPlants.find(function(p) { return p.id === id; });
+            if (plant) {
+                plant.health = Math.min(100, plant.health + 15);
+                save();
+                renderGarden();
+            }
+        }
+        
+        // 移除
+        function remove(id) {
+            if (confirm('确定要移除这株植物吗？')) {
+                myPlants = myPlants.filter(function(p) { return p.id !== id; });
+                save();
+                renderGarden();
+            }
+        }
+        
+        // 渲染花园
+        function renderGarden() {
+            var container = document.getElementById('myGarden');
+            
+            if (myPlants.length === 0) {
+                container.innerHTML = '<div class="empty">🌱 你的花园还是空的</div>';
+                return;
+            }
+            
+            var html = '';
+            myPlants.forEach(function(p) {
+                var plant = PLANTS[p.plantId];
+                var isDead = p.health <= 0;
+                html += '<div class="my-plant">';
+                html += '<div class="my-plant-icon">' + (isDead ? '💀' : plant.icon) + '</div>';
+                html += '<div class="my-plant-info">';
+                html += '<div class="my-plant-name">' + plant.name + '</div>';
+                html += '<div class="my-plant-status">' + (isDead ? '已枯萎' : '第 ' + p.day + ' 天') + '</div>';
+                html += '<div class="health-bar"><div class="health-fill" style="width:' + p.health + '%"></div></div>';
+                html += '</div>';
+                html += '</div>';
+                html += '<div class="actions">';
+                html += '<button class="btn-water" onclick="water(' + p.id + ')">💧 浇水</button>';
+                html += '<button class="btn-remove" onclick="remove(' + p.id + ')">🗑️ 移除</button>';
+                html += '</div>';
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        // 初始化
+        load();
+        renderPlantList();
+        renderEnvList();
+        renderGarden();
+        
+        document.getElementById('plantBtn').onclick = plant;
+    </script>
+</body>
+</html>
